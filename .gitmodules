@@ -1,7 +1,7 @@
 [submodule "SPICA"]
 	path = SPICA
-	url = https://github.com/KillzXGaming/SPICA
-	branch = master
+	url = https://github.com/SD-CT7/SPICA
+	branch = etc1-highquality
 [submodule "MapStudio.UI"]
 	path = MapStudio.UI
 	url = https://github.com/MapStudioProject/MapStudio.UI
@@ -15,7 +15,8 @@
 	branch = map-studio
 [submodule "Plugins/CtrLibrary"]
 	path = Plugins/CtrLibrary
-	url = https://github.com/MapStudioProject/CtrLibrary.git
+	url = https://github.com/SD-CT7/CtrLibrary.git
+	branch = etc1-highquality
 [submodule "IONET"]
 	path = IONET
 	url = https://github.com/KillzXGaming/IONET.git
