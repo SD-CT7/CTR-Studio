@@ -1,0 +1,19 @@
+diff --git a/UI/BCH/TextureDialog/ETC1Compressor.cs b/UI/BCH/TextureDialog/ETC1Compressor.cs
+index a4bace7..6fd4c98 100644
+--- a/UI/BCH/TextureDialog/ETC1Compressor.cs
++++ b/UI/BCH/TextureDialog/ETC1Compressor.cs
+@@ -17,9 +17,14 @@ namespace CtrLibrary.UI
+     {
+         public static bool IsHighQuality = false;
+         public static bool UseEncoder = true;
++        /// <summary>Use the built-in exhaustive ETC1 encoder (SPICA.PICA.Converters.ETC1HighQuality). Slow but near-optimal.</summary>
++        public static bool UseBuiltinHighQuality = true;
+ 
+         public static byte[] Encode(Image<Rgba32> image, int mipCount, bool isAlpha)
+         {
++            if (UseBuiltinHighQuality)
++                return EncodeByTool(image, mipCount, isAlpha);
++
+             string dir = Runtime.ExecutableDir;
+             if (!File.Exists(Path.Combine(dir, "ETC1Compressor.exe")))
+             {

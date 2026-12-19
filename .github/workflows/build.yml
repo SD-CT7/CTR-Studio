@@ -1,0 +1,151 @@
+name: Build CTR Studio
+
+# Windows build runs on every push / pull request and can also be started by hand
+# (GitHub: Actions tab -> "Build CTR Studio" -> "Run workflow").
+# The compiled tool is uploaded as an artifact of the run (Actions -> run -> Artifacts).
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      build_linux:
+        description: "Also build the Linux (linux-x64, self-contained) version"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+# A newer push to the same branch cancels the older, still running build.
+concurrency:
+  group: build-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_NOLOGO: "true"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "true"
+  # true  = the build fails early if the high-quality ETC1 encoder is missing from the checked-out sources
+  #         (this happens when the SPICA / CtrLibrary submodules still point at the upstream repositories).
+  # false = skip that check.
+  REQUIRE_ETC1_PATCH: "true"
+
+jobs:
+  build-windows:
+    name: Windows (x64)
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout (with submodules)
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          # Only needed when your SPICA / CtrLibrary forks are private:
+          # create a personal access token (repo scope) and save it as the secret SUBMODULE_PAT.
+          token: ${{ secrets.SUBMODULE_PAT || github.token }}
+
+      - name: Show submodule state
+        shell: bash
+        run: |
+          echo "---- .gitmodules ----"
+          cat .gitmodules
+          echo "---- submodule status ----"
+          git submodule status --recursive
+
+      - name: Verify the ETC1 high-quality encoder is part of the sources
+        if: env.REQUIRE_ETC1_PATCH == 'true'
+        shell: bash
+        run: |
+          ok=1
+          if ! grep -rqs "class ETC1HighQuality" SPICA --include=*.cs; then
+            echo "::error::ETC1HighQuality.cs was not found in the SPICA submodule."; ok=0
+          fi
+          if ! grep -qs "ETC1HighQuality.Encode" SPICA/SPICA/PICA/Converters/TextureConverter.cs; then
+            echo "::error::SPICA TextureConverter.cs does not call ETC1HighQuality.Encode."; ok=0
+          fi
+          if ! grep -qs "UseBuiltinHighQuality" Plugins/CtrLibrary/UI/BCH/TextureDialog/ETC1Compressor.cs; then
+            echo "::error::CtrLibrary ETC1Compressor.cs does not contain the UseBuiltinHighQuality patch."; ok=0
+          fi
+          if [ "$ok" != "1" ]; then
+            echo "The submodules are checked out from the URLs in .gitmodules at the commits recorded in this repository."
+            echo "Push your SPICA / CtrLibrary changes to YOUR forks, point .gitmodules at those forks,"
+            echo "and commit the updated submodule pointers in this repository."
+            exit 1
+          fi
+          echo "ETC1 high-quality encoder found."
+
+      - name: Setup .NET SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          # The 8.x SDK builds the net5.0 / net6.0 projects of this solution
+          # (the targeting packs are downloaded from NuGet during restore).
+          dotnet-version: 8.0.x
+
+      - name: Cache NuGet packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj') }}
+          restore-keys: |
+            nuget-${{ runner.os }}-
+
+      - name: Restore
+        shell: bash
+        run: dotnet restore "CTR Studio.sln"
+
+      - name: Build (Release)
+        shell: bash
+        run: dotnet build "CTR Studio.sln" --configuration Release --no-restore
+
+      - name: Check build output
+        shell: bash
+        run: |
+          out="CTR Studio/bin/Release/net6.0"
+          ls "$out" | head -50
+          test -f "$out/CTR Studio.dll" || { echo "::error::CTR Studio.dll was not produced"; exit 1; }
+          test -d "$out/Plugins" || echo "::warning::Plugins folder (CtrLibrary) is missing from the output"
+
+      - name: Upload build
+        uses: actions/upload-artifact@v4
+        with:
+          name: CtrStudio-windows-x64-${{ github.sha }}
+          path: CTR Studio/bin/Release/net6.0/
+          if-no-files-found: error
+          retention-days: 30
+
+  build-linux:
+    name: Linux (x64, manual)
+    if: github.event_name == 'workflow_dispatch' && inputs.build_linux
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout (with submodules)
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          token: ${{ secrets.SUBMODULE_PAT || github.token }}
+
+      - name: Setup .NET SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Cache NuGet packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj') }}
+          restore-keys: |
+            nuget-${{ runner.os }}-
+
+      # BuildLinux.sh needs bash (it uses '=='), restores for linux-x64 itself and rewrites the xcopy post-build step.
+      - name: Build (Release, linux-x64)
+        shell: bash
+        run: bash ./BuildLinux.sh Release
+
+      - name: Upload build
+        uses: actions/upload-artifact@v4
+        with:
+          name: CtrStudio-linux-x64-${{ github.sha }}
+          path: CTR Studio/bin/Release/net6.0/linux-x64/
+          if-no-files-found: error
+          retention-days: 30

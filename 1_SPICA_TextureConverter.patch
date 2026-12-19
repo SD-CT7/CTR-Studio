@@ -1,0 +1,16 @@
+diff --git a/SPICA/PICA/Converters/TextureConverter.cs b/SPICA/PICA/Converters/TextureConverter.cs
+index 97a7600..0a69e10 100644
+--- a/SPICA/PICA/Converters/TextureConverter.cs
++++ b/SPICA/PICA/Converters/TextureConverter.cs
+@@ -334,9 +334,9 @@ namespace SPICA.PICA.Converters
+             int OOffs = 0;
+ 
+             if (Format == PICATextureFormat.ETC1)
+-                return ETC1_Encode(Input, Img.Width, Img.Height, Format);  
++                return ETC1HighQuality.Encode(Input, Img.Width, Img.Height, Format == PICATextureFormat.ETC1A4);  
+             else if (Format == PICATextureFormat.ETC1A4)
+-                return ETC1_Encode(Input, Img.Width, Img.Height, Format);
++                return ETC1HighQuality.Encode(Input, Img.Width, Img.Height, Format == PICATextureFormat.ETC1A4);
+             else
+             {
+                 var mem = new System.IO.MemoryStream();
